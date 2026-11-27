@@ -368,3 +368,4 @@ last.
 | Native apps | partial | 2026-11-16, oriole branch, user | Settings and Welcome open; laggy |
 | Android apps | ? | | |
 | CPU frequency | works | 2026-11-15, oriole branch, probe | cpufreq-dt, schedutil |
+| Barometer, steps and motion gestures | works | 2026-11-27, devices-45 + oriole-aoc, user | steinerd on USF: ICP10101 pressure (986 hPa indoors), the AoC's step counter, pickup, double twist and significant motion as D-Bus signals |
