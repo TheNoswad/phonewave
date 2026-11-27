@@ -13,6 +13,11 @@
 # data path. The image's root holds one folder,
 # the release, and the phone mounts it at /usr/lib/modules: the kernel, its
 # modules and its firmware then always come from the same partition.
+#
+# BOOT_TAIL_COMPRESS, where a device's boot partition is too small for its
+# firmware as it is, compresses the image with that mkfs.erofs compressor,
+# such as lz4hc: the kernel then needs CONFIG_EROFS_FS_ZIP. Unset, the
+# image stores its files as they are.
 set -euo pipefail
 release=${1:?usage: image/boot-tail RELEASE_DIR DEVICE_DIR OUTPUT}
 device=${2:?usage: image/boot-tail RELEASE_DIR DEVICE_DIR OUTPUT}
@@ -33,6 +38,7 @@ if [ -f "$device/stock-firmware.conf" ]; then
   install -Dm755 "$(dirname "$0")/stock-firmware" "$stage/$name/libexec/stock-firmware"
   mkdir -p "$stage/$name/firmware/$target"
 fi
-# The modules are zstd files already: erofs stores them as they are.
-mkfs.erofs --quiet -b4096 --all-root -T0 "$output" "$stage" >/dev/null
+# The modules are zstd files already: erofs stores them as they are, and
+# a compressed image keeps what does not shrink uncompressed.
+mkfs.erofs --quiet -b4096 --all-root -T0 ${BOOT_TAIL_COMPRESS:+-z"$BOOT_TAIL_COMPRESS"} "$output" "$stage" >/dev/null
 echo "$output: $name, $(($(stat -c %s "$output") / 1048576)) MiB"
