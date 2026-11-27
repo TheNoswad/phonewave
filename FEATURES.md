@@ -358,9 +358,9 @@ last.
 | NFC | not started | | |
 | Camera | not started | | |
 | Video decode | not started | | |
-| Rotation | not started | | |
-| Light and proximity | not started | | |
-| Compass and gyroscope | not started | | |
+| Rotation | works | 2026-11-26, devices-44 + oriole-aoc, user | steinerd on USF (the AoC): portrait and landscape followed. Needs the kernel's AoC series, not merged yet |
+| Light and proximity | works | 2026-11-26, devices-44 + oriole-aoc, user | steinerd on USF: TMD3719 light (lux) and proximity, near when covered |
+| Compass and gyroscope | works | 2026-11-26, devices-44 + oriole-aoc, probe | steinerd on USF: LSM6DSR gyroscope, heading from the AoC's rotation vector; factory calibration from persist |
 | Fingerprint | not started | | |
 | Suspend | not started | | |
 | Cooling | works | 2026-11-16, oriole branch, probe | TMU zones for the CPU clusters and the GPU; throttling tried with emulated temperatures |
