@@ -9,3 +9,4 @@ pub mod pb;
 pub mod qmi;
 pub mod qrtr;
 pub mod ssc;
+pub mod usf;
