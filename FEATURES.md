@@ -350,7 +350,7 @@ last.
 | Speakers | not started | | |
 | Microphones | not started | | |
 | Headphone jack | none | | |
-| Mobile data | not started | | |
+| Mobile data | not started | 2026-11-30, release 921 + shannon module, probe | dmail drives the CP over SIT from the tail's units: firmware from the phone's own partitions, rfsd, radio on; no SIM tried yet. The data path is kernel work still to do |
 | SMS | not started | | |
 | Calls | not started | | |
 | Call audio | not started | | |

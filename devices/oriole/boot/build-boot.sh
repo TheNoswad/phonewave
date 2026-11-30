@@ -47,7 +47,7 @@ cp -a $HERE/tail/. $T/device/
 # stock vendor image's g6.app, the Goodix fingerprint sensor's signed
 # trusted app, which trusty-apploader loads into Trusty.
 (cd $V/firmware/tail && sha256sum -c --quiet SHA256SUMS)
-mkdir $T/device/firmware
+mkdir -p $T/device/firmware
 (cd $V/firmware/tail && find brcm cs40l25a_clab.wmfw cs40l25a_clab.bin cs40l20.bin trusty -type f -print0 | cpio -0 -pdm --quiet $T/device/firmware)
 ${HERE:h:h:h}/image/boot-tail $OUT $T/device $T/tail.erofs
 
