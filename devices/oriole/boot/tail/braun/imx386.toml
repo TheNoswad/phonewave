@@ -1,0 +1,4 @@
+# The Pixel 6's ultrawide: the IMX386 module. Untuned.
+role = "ultrawide"
+# 114 degrees across the diagonal, against 82 for the main camera.
+zoom = 0.6

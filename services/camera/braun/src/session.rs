@@ -332,6 +332,7 @@ impl Session {
                 match gs.preview(
                     frame.index,
                     frame.data,
+                    frame.offset,
                     &camera,
                     &rendering,
                     exposure.digital,

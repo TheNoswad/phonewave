@@ -18,9 +18,11 @@ const BLACK: f32 = 64.0;
 const WHITE: f32 = 1000.0;
 /// Auto exposure uses at most this much analogue gain.
 const MAX_ANALOGUE: f32 = 16.0;
-/// The graphs braun can route: Qualcomm CAMSS and MediaTek ISP 6s SENINF+CAMSV.
+/// The graphs braun can route: Qualcomm CAMSS, MediaTek ISP 6s SENINF+CAMSV
+/// and the Samsung gs101 CSIS.
 const CAMSS: &str = "qcom-camss";
 const MTK_SENINF: &str = "mtk-seninf";
+const GS101_CSIS: &str = "gs101-csis";
 
 /// How raw frames are routed and laid out in memory.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +31,23 @@ pub enum Pipeline {
     QcomCamss,
     /// MediaTek ISP 6s: unpacked 10-bit left-aligned in 16-bit LE (`S*14`, `>> 4`).
     MtkSeninf { camsv: String, video: String },
+    /// Samsung gs101 CSIS: each sensor's own link straight to memory, the
+    /// 10-bit sample in the low bits of 16-bit LE. Lines the sensor sends
+    /// before the image are left at the start of the buffer, past
+    /// `data_offset`.
+    Gs101Csis { video: String },
+}
+
+impl Pipeline {
+    /// For samples in 16-bit words, how far each is shifted up; none for
+    /// packed RAW10.
+    pub fn u16_shift(&self) -> Option<u32> {
+        match self {
+            Pipeline::QcomCamss => None,
+            Pipeline::MtkSeninf { .. } => Some(4),
+            Pipeline::Gs101Csis { .. } => Some(0),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +138,18 @@ impl Bayer {
             Bayer::Gbrg => *b"GB14",
             Bayer::Grbg => *b"GR14",
             Bayer::Rggb => *b"RG14",
+        };
+        u32::from_le_bytes(code)
+    }
+
+    /// The unpacked 16-bit LE pixel format with the 10-bit sample in the
+    /// low bits, as the gs101 CSIS writes it.
+    pub fn fourcc_u10(self) -> u32 {
+        let code = match self {
+            Bayer::Bggr => *b"BG10",
+            Bayer::Gbrg => *b"GB10",
+            Bayer::Grbg => *b"BA10",
+            Bayer::Rggb => *b"RG10",
         };
         u32::from_le_bytes(code)
     }
@@ -287,16 +318,14 @@ impl Camera {
     /// The 10-bit sample at `x` of a raw frame row.
     #[inline]
     pub fn sample(&self, row: &[u8], x: usize) -> f32 {
-        match self.pipeline {
-            Pipeline::QcomCamss => {
+        match self.pipeline.u16_shift() {
+            None => {
                 let group = x / 4 * 5;
                 let low = (row[group + 4] >> (2 * (x % 4))) & 3;
                 ((row[group + x % 4] as u32) << 2 | low as u32) as f32
             }
-            Pipeline::MtkSeninf { .. } => {
-                let lo = row[2 * x] as u16;
-                let hi = row[2 * x + 1] as u16;
-                (((hi << 8) | lo) >> 4) as f32
+            Some(shift) => {
+                ((u16::from_le_bytes([row[2 * x], row[2 * x + 1]]) >> shift).min(1023)) as f32
             }
         }
     }
@@ -332,7 +361,7 @@ pub fn discover() -> Discovery {
             .iter()
             .filter(|entity| entity.function == ENT_F_CAM_SENSOR)
         {
-            if graph.driver != CAMSS && graph.driver != MTK_SENINF {
+            if ![CAMSS, MTK_SENINF, GS101_CSIS].contains(&graph.driver.as_str()) {
                 skipped.push(format!(
                     "{}: braun cannot route {} graphs",
                     entity.name, graph.driver
@@ -486,6 +515,15 @@ fn probe(graph: &Graph, media: &Path, entity: &Entity) -> Result<Camera, String>
             .ok_or("camsv not linked to a video node")?;
         Pipeline::MtkSeninf {
             camsv: camsv_entity.name.clone(),
+            video: video_entity.name.clone(),
+        }
+    } else if graph.driver == GS101_CSIS {
+        let video_entity = graph
+            .sinks_of(phy_entity)
+            .into_iter()
+            .next()
+            .ok_or("CSIS link not linked to a video node")?;
+        Pipeline::Gs101Csis {
             video: video_entity.name.clone(),
         }
     } else {

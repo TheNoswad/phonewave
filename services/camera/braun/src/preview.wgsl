@@ -1,5 +1,6 @@
 // Vulkan compute preview ISP for braun: reads raw 10-bit Bayer frames
-// (Qualcomm packed MIPI RAW10 or MediaTek unpacked 16-bit LE S*14 >> 4),
+// (Qualcomm packed MIPI RAW10, or 16-bit LE words: MediaTek S*14 >> 4,
+// gs101 CSIS RAW10 in the low bits),
 // applies lens shading, white balance, digital gain lift, clipped-light
 // highlight rolloff, CCM + look, filmic tone LUT, rotation/mirror, and
 // gathers AE/AWB statistics in a single pass.
@@ -10,7 +11,7 @@ struct Params {
     // [stride, first_x, first_y, step]
     dims1: vec4<u32>,
     // [cells_x, cells_y, rotation, flags]
-    // flags: bit 0 = mirror, bit 1 = is_mtk, bit 2 = has_shading
+    // flags: bit 0 = mirror, bit 1 = 16-bit samples, bit 2 = has_shading
     dims2: vec4<u32>,
     // Bayer cell offsets for [R, G1, G2, B]
     cell_dx: vec4<u32>,
@@ -25,6 +26,8 @@ struct Params {
     ccm2: vec4<f32>,
     // 17x13 = 221 lens shading nodes [r, g, b, 0]
     shading: array<vec4<f32>, 221>,
+    // [first byte of the frame in raw_words, 16-bit sample shift, 0, 0]
+    dims3: vec4<u32>,
 }
 
 @group(0) @binding(0) var<storage, read> raw_words: array<u32>;
@@ -115,7 +118,8 @@ fn main(
     let rotation = params.dims2.z;
     let flags = params.dims2.w;
     let mirror = (flags & 1u) != 0u;
-    let is_mtk = (flags & 2u) != 0u;
+    let is_u16 = (flags & 2u) != 0u;
+    let shift = params.dims3.y;
     let has_shading = (flags & 4u) != 0u;
 
     let x = wid.x * 16u + lid.x;
@@ -134,20 +138,20 @@ fn main(
         let cell_y = first_y + y * step;
         let left = cell_x * 2u;
         let top = cell_y * 2u;
-        let row0 = top * stride;
-        let row1 = (top + 1u) * stride;
+        let row0 = params.dims3.x + top * stride;
+        let row1 = params.dims3.x + (top + 1u) * stride;
 
         var r0: f32;
         var g1: f32;
         var g2: f32;
         var b0: f32;
-        if is_mtk {
+        if is_u16 {
             let w0 = raw_words[(row0 + left * 2u) >> 2u];
             let w1 = raw_words[(row1 + left * 2u) >> 2u];
-            let p00 = f32(min((w0 & 0xffffu) >> 4u, 1023u));
-            let p10 = f32(min((w0 >> 20u), 1023u));
-            let p01 = f32(min((w1 & 0xffffu) >> 4u, 1023u));
-            let p11 = f32(min((w1 >> 20u), 1023u));
+            let p00 = f32(min((w0 & 0xffffu) >> shift, 1023u));
+            let p10 = f32(min((w0 >> 16u) >> shift, 1023u));
+            let p01 = f32(min((w1 & 0xffffu) >> shift, 1023u));
+            let p11 = f32(min((w1 >> 16u) >> shift, 1023u));
             r0 = pick4(p00, p10, p01, p11, params.cell_dx.x, params.cell_dy.x);
             g1 = pick4(p00, p10, p01, p11, params.cell_dx.y, params.cell_dy.y);
             g2 = pick4(p00, p10, p01, p11, params.cell_dx.z, params.cell_dy.z);

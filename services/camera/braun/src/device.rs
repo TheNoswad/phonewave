@@ -1,8 +1,9 @@
-//! A camera routed to memory and streaming, through qcom-camss: the sensor's
+//! A camera routed to memory and streaming: through qcom-camss, the sensor's
 //! CSIPHY to CSID 0 to the first raw dump interface of VFE 0, so one camera
-//! streams at a time. Nothing on the way processes the frames: they arrive
-//! as the sensor's packed 10-bit Bayer samples, and everything after that is
-//! braun's (`isp`, `photo`).
+//! streams at a time; through MediaTek SENINF to a CAMSV; or through the
+//! gs101 CSIS link the sensor is wired to. Nothing on the way processes the
+//! frames: they arrive as the sensor's 10-bit Bayer samples, and everything
+//! after that is braun's (`isp`, `photo`).
 
 use std::fs::File;
 use std::io;
@@ -43,6 +44,9 @@ impl Drop for Mapping {
 pub struct Frame<'a> {
     pub index: usize,
     pub data: &'a [u8],
+    /// Where `data` starts in the buffer: past lines the sensor sends
+    /// before the image.
+    pub offset: usize,
     pub stride: usize,
 }
 
@@ -125,6 +129,17 @@ impl Device {
                     } else {
                         v4l2::MEMORY_FLAG_NON_COHERENT
                     },
+                )
+            }
+            Pipeline::Gs101Csis { video } => {
+                format(&sensor, 0)?;
+                let link = graph.node(&camera.phy)?;
+                format(&link, 0)?;
+                (
+                    graph.node(video)?,
+                    camera.bayer.fourcc_u10(),
+                    camera.width as usize * 2,
+                    0,
                 )
             }
         };
@@ -281,6 +296,7 @@ impl Device {
         let mut buffer = self.buffer(0, &mut planes);
         ioctl(&self.video, v4l2::VIDIOC_DQBUF, &mut buffer)?;
         let mut index = buffer.index;
+        let mut offset = planes[0].data_offset as usize;
         if drain {
             for _ in 0..self.buffers.len() {
                 poll.revents = 0;
@@ -292,17 +308,25 @@ impl Device {
                 let mut next = self.buffer(0, &mut planes);
                 ioctl(&self.video, v4l2::VIDIOC_DQBUF, &mut next)?;
                 index = next.index;
+                offset = planes[0].data_offset as usize;
             }
         }
         self.held = Some(index);
         let mapping = &self.buffers[index as usize];
         let size = self.stride * self.camera.height as usize;
+        let offset = offset.min(mapping.length);
         // SAFETY: the driver filled this buffer and gave it back; it is not
         // queued again until the frame is dropped by the next `frame`.
-        let data = unsafe { std::slice::from_raw_parts(mapping.data, size.min(mapping.length)) };
+        let data = unsafe {
+            std::slice::from_raw_parts(
+                mapping.data.add(offset),
+                size.min(mapping.length - offset),
+            )
+        };
         Ok(Frame {
             index: index as usize,
             data,
+            offset,
             stride: self.stride,
         })
     }

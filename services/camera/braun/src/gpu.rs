@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use ash::vk;
 
-use crate::camera::{Camera, Pipeline, SHADING_NODES, turned};
+use crate::camera::{Camera, SHADING_NODES, turned};
 use crate::isp::{self, CLIP_RAMP, PREVIEW_CELLS, Rendering, Stats, Tone, ZONES_X, ZONES_Y};
 
 const SHADER_WGSL: &str = include_str!("preview.wgsl");
@@ -32,9 +32,11 @@ struct Params {
     ccm1: [f32; 4],
     ccm2: [f32; 4],
     shading: [[f32; 4]; SHADING_NODES],
+    /// [first byte of the frame in the raw buffer, 16-bit sample shift, 0, 0]
+    dims3: [u32; 4],
 }
 
-const _: () = assert!(size_of::<Params>() == 3696);
+const _: () = assert!(size_of::<Params>() == 3712);
 
 /// Compiles `preview.wgsl` into SPIR-V 1.3 words for Vulkan 1.1.
 fn compile_shader() -> Result<Vec<u32>, String> {
@@ -854,12 +856,15 @@ pub struct GpuSession {
 }
 
 impl GpuSession {
-    /// Renders `raw_data` (or its imported DMA-BUF at `frame_index`) to the
-    /// persistent BGRA output buffer and gathers AE/AWB statistics.
+    /// Renders `raw_data` (or its imported DMA-BUF at `frame_index`, where
+    /// the frame starts `offset` bytes in) to the persistent BGRA output
+    /// buffer and gathers AE/AWB statistics.
+    #[allow(clippy::too_many_arguments)]
     pub fn preview(
         &mut self,
         frame_index: usize,
         raw_data: &[u8],
+        offset: usize,
         camera: &Camera,
         rendering: &Rendering,
         digital: f32,
@@ -884,9 +889,16 @@ impl GpuSession {
         let clip = camera.clip;
         let knee = clip - CLIP_RAMP;
         let has_shading = !camera.colour.shading.is_empty();
-        let is_mtk = matches!(camera.pipeline, Pipeline::MtkSeninf { .. });
-        let flags =
-            u32::from(camera.mirror) | (u32::from(is_mtk) << 1) | (u32::from(has_shading) << 2);
+        let u16_shift = camera.pipeline.u16_shift();
+        let flags = u32::from(camera.mirror)
+            | (u32::from(u16_shift.is_some()) << 1)
+            | (u32::from(has_shading) << 2);
+        // An upload copies the frame alone; an imported buffer holds what
+        // comes before it too.
+        let base = match self.raw_source {
+            RawSource::Dmabuf(_) => offset as u32,
+            _ => 0,
+        };
 
         let mut shading = [[1.0f32; 4]; SHADING_NODES];
         if has_shading {
@@ -927,6 +939,7 @@ impl GpuSession {
             ccm1: [m[3], m[4], m[5], 0.0],
             ccm2: [m[6], m[7], m[8], 0.0],
             shading,
+            dims3: [base, u16_shift.unwrap_or(0), 0, 0],
         };
 
         // SAFETY: params_buf is mapped and sized to size_of::<Params>().

@@ -8,7 +8,7 @@
 //! the stock tuning's gain maps.
 
 use crate::camera::{
-    Camera, Colour, Pipeline, SHADING_COLUMNS, SHADING_NODES, SHADING_ROWS, place, turned,
+    Camera, Colour, SHADING_COLUMNS, SHADING_NODES, SHADING_ROWS, place, turned,
 };
 
 /// Linear luminance auto exposure aims the mean at.
@@ -429,7 +429,7 @@ pub fn preview(
     let [wr, wg, wb] = rendering.wb;
     let m = rendering.ccm;
     let has_shading = !camera.colour.shading.is_empty();
-    let is_mtk = matches!(camera.pipeline, Pipeline::MtkSeninf { .. });
+    let u16_shift = camera.pipeline.u16_shift();
     let zone_of_x: Vec<usize> = (0..width).map(|x| x * ZONES_X / width).collect();
 
     // When lens shading is flat (untuned), precompute black subtraction,
@@ -523,11 +523,11 @@ pub fn preview(
                             for x in x_start..x_end {
                                 let cell_x = first_x + x * step;
                                 let left = cell_x * 2;
-                                let raw: [u16; 4] = if is_mtk {
+                                let raw: [u16; 4] = if let Some(shift) = u16_shift {
                                     let s = |(dx, dy): (usize, usize)| {
                                         let off = (left + dx) * 2;
                                         let row = rows[dy];
-                                        (u16::from_le_bytes([row[off], row[off + 1]]) >> 4)
+                                        (u16::from_le_bytes([row[off], row[off + 1]]) >> shift)
                                             .min(1023)
                                     };
                                     [s(cell[0]), s(cell[1]), s(cell[2]), s(cell[3])]

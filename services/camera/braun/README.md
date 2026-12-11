@@ -1,7 +1,7 @@
 # braun
 
-Camera service for Qualcomm phones. It finds the cameras the kernel offers,
-routes one through qcom-camss to memory as packed 10-bit raw, and does
+Camera service for Qualcomm, MediaTek and Google Tensor phones. It finds the
+cameras the kernel offers, routes one to memory as 10-bit raw, and does
 everything after that itself, without libcamera: auto exposure, white
 balance, focus, the preview, and the bracketed burst a photo is developed
 from. Apps get previews and photos; the Camera app is one.
@@ -10,6 +10,10 @@ from. Apps get previews and photos; the Camera app is one.
 
 - A `qcom-camss` media graph, with each sensor's driver linked to a CSIPHY.
   braun routes CSIPHY → `msm_csid0` → `msm_vfe0_rdi0` → `msm_vfe0_video0`.
+  Or an `mtk-seninf` graph: sensor → SENINF → CAMSV → its video node.
+  Or a `gs101-csis` graph: sensor → its CSIS link → the link's video node,
+  RAW10 in 16-bit words; lines the sensor sends before the image, such as
+  embedded data, are skipped by the buffer's `data_offset`.
 - Sensor drivers with 10-bit Bayer output and the standard controls:
   `exposure`, `analogue_gain`, `horizontal_blanking`, `pixel_rate`,
   `camera_orientation` and `camera_sensor_rotation`. A focus motor is a
