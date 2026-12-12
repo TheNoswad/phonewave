@@ -44,6 +44,10 @@ not part of any device's configuration.
   (`image/rootfs/etc/systemd/sleep.conf.d/70-phone-no-sleep.conf`). When
   suspend comes back, the kernel chooses the sleep state (the Edge 70 used
   deep sleep, `mem`), not a device file.
+  UPower's critical action is set to PowerOff for the same reason
+  (`image/rootfs/etc/UPower/UPower.conf.d/70-phone-poweroff.conf`): its
+  default, Auto, needs logind's Sleep. Decide then whether to go back to
+  Auto.
 - **Wi-Fi power saving and scan addresses.** The Edge 70 had two
   NetworkManager settings: power saving on (`wifi.powersave=3`) and random
   scan addresses off (`wifi.scan-rand-mac-address=no`). Power saving lowered
