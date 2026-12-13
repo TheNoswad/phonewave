@@ -1,0 +1,12 @@
+[Unit]
+Description=Wi-Fi MAC address of this tablet
+DefaultDependencies=no
+ConditionPathExists=/proc/device-tree/idme/mac_addr/value
+Before=systemd-udev-trigger.service sysinit.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/phonewave/thor-wifi-mac
+
+[Install]
+WantedBy=sysinit.target

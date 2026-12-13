@@ -1,0 +1,28 @@
+#!/bin/sh
+# Give the AR6004 this tablet's own MAC address: the chip has none of its own
+# in OTP, and the bootloader passes the one Amazon assigned from IDME. ath6kl
+# puts the address of ath6k/AR6004/hw3.0/softmac.bin in the board data;
+# /usr/lib/firmware/updates links that file to the one written here. Without
+# it the chip keeps the shared address of the stock board data.
+set -eu
+
+out=/run/thor-wifi/softmac.bin
+
+mac=$(tr -d '\000\n' < /proc/device-tree/idme/mac_addr/value)
+if ! printf '%s' "$mac" | grep -Eq '^[0-9A-Fa-f]{12}$'; then
+	echo "thor-wifi-mac: no valid MAC address in IDME" >&2
+	exit 1
+fi
+case $mac in
+000000000000 | [Ff][Ff][Ff][Ff][Ff][Ff][Ff][Ff][Ff][Ff][Ff][Ff])
+	echo "thor-wifi-mac: the IDME MAC address is not set" >&2
+	exit 1 ;;
+esac
+if [ $(( 0x$(printf '%s' "$mac" | cut -c1-2) & 1 )) -ne 0 ]; then
+	echo "thor-wifi-mac: the IDME MAC address is a multicast one" >&2
+	exit 1
+fi
+
+mkdir -p "${out%/*}"
+printf "$(printf '%s' "$mac" | sed 's/../\\x&/g')" > "$out.tmp"
+mv "$out.tmp" "$out"

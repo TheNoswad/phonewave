@@ -1,0 +1,17 @@
+# Amazon Kindle Fire HDX 7 (3rd generation, 2013; C9R6QM), SoC APQ8074.
+codename = "thor"
+model = "Amazon Kindle Fire HDX 7"
+chassis = "tablet"
+soc = "msm8974"
+# A 32-bit device: its boot image appends this tree to the kernel
+# (linux-perpetua devices/thor).
+dtb = "qcom/qcom-apq8074-amazon-thor.dtb"
+
+# No [display] yet: the screen runs on the bootloader's framebuffer
+# (simple-framebuffer); the panel driver is not ported.
+
+[touch]
+# Synaptics RMI4 on I2C.
+controller = "syna,rmi4-i2c"
+
+# No [haptics]: the tablet has no vibration motor.
